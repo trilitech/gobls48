@@ -1,0 +1,9 @@
+; SPDX-License-Identifier: MIT
+; Copyright 2026 Nomadic Labs
+;
+; Built by build.sh in a copy, next to a copy of Octez's library sources
+; (src/lib_bls48_581_signature) placed in octez/.
+
+(executable
+ (name oracle)
+ (libraries bls48_581_signature zarith hex))
