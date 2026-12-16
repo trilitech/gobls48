@@ -1,0 +1,58 @@
+gobls48
+Copyright 2026 Nomadic Labs
+
+Licensed under the MIT licence (see LICENSE), except for MIRACL Core in
+miracl/, which keeps its Apache License, Version 2.0 (see below).
+
+------------------------------------------------------------------------------
+Octez (https://gitlab.com/tezos/tezos), src/lib_bls48_581_signature
+
+internal/core/gobls48.c (in part copied verbatim, in part derived from
+bls48_581_stubs.c), internal/core/bls48_581_prefix.h and
+miracl/regenerate.sh are derived from Octez's
+octez-libs.bls48-581-signature, under the same MIT licence and copyright as
+the rest of gobls48:
+
+  Copyright (c) 2026 Nomadic Labs <contact@nomadic-labs.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a
+  copy of this software and associated documentation files (the "Software"),
+  to deal in the Software without restriction, including without limitation
+  the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  and/or sell copies of the Software, and to permit persons to whom the
+  Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
+
+The test vectors in testdata/ are taken from, or computed with, Octez's
+tests and Python reference implementation (same licence and copyright).
+
+------------------------------------------------------------------------------
+MIRACL Core (https://github.com/miracl/core)
+
+miracl/ bundles C sources of MIRACL Core, generated for the BLS48581 curve at
+commit a6df6733c1ad1ad0918306abd0c3983b4cd4a58c, as vendored by Octez.
+They are licensed under the Apache License, Version 2.0 (miracl/LICENSE.txt),
+not under the MIT licence of the rest of gobls48. The files are unmodified
+(miracl/SHA256SUMS). gobls48 compiles them with internal/core/cflags.h and
+internal/core/bls48_581_prefix.h force-included, which rename every global
+symbol with a bls48_581_ prefix.
+miracl/NOTICE.txt reads:
+
+  MIRACL Core Crypto SDK
+  Copyright (c) 2020 MIRACL.com
+
+  https://www.miracl.com
+
+Patent note: a comment in miracl/pair8_BLS48581.c says that the GLV method it
+uses for scalar multiplication in G1 "is patented". No licence for any patent
+is granted or implied by this repository; see the README.
