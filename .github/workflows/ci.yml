@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    # Release tags run every check; the release job below needs all of them.
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, go ${{ matrix.go }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # x86_64 and arm64, Linux (GCC) and macOS (clang, which needs -fwrapv
+        # from CGO_CFLAGS: see internal/core/cflags.h).
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        # Minimum version declared in go.mod, and the latest release.
+        go: ['1.26.x', stable]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+      - if: runner.os == 'macOS'
+        run: echo 'CGO_CFLAGS=-O2 -g -fwrapv -DGOBLS48_WRAPV' >> "$GITHUB_ENV"
+      - run: go vet ./...
+      - run: test -z "$(gofmt -l .)"
+      - run: go test ./...
+
+  race:
+    name: race detector
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: go test -race ./...
+
+  checks:
+    name: symbols, vendored sources, notices, sanitizers, fuzzing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: make check-symbols check-symbols-selftest check-vendor-sums
+      - run: scripts/check-notice.sh
+      - run: make check-unsupported
+      - run: make asan
+      - run: make ubsan
+      - run: make fuzz-smoke FUZZTIME=20s
+
+  clang:
+    name: clang (needs -fwrapv from CGO_CFLAGS)
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      # Without the flag the build must stop; with the macro alone the
+      # runtime check must refuse to run.
+      - run: |
+          if go build ./... 2>build.err; then exit 1; fi
+          grep -q 'needs -fwrapv' build.err
+      - run: |
+          if CGO_CFLAGS='-O2 -g -DGOBLS48_WRAPV' go test -count=1 ./internal/core >rt.out 2>&1; then exit 1; fi
+          grep -q 'compiled without wrapping signed arithmetic' rt.out
+      - run: CGO_CFLAGS='-O2 -g -fwrapv -DGOBLS48_WRAPV' go test ./...
+      - run: make ubsan SANITIZER_CC=clang
+
+  linktest:
+    name: goblst and gobls48 in one binary; vendored consumer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: trilitech/goblst
+          # Pinned like the actions; bump it to test a newer goblst.
+          ref: 681b45a14b20c78a88afd490a09be82d0799d373
+          path: goblst
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: make linktest GOBLST=goblst
+
+  govulncheck:
+    name: known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  # On a release tag, create the GitHub release as a draft only when every
+  # check above passes.
+  release:
+    name: release draft
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, race, checks, clang, linktest, govulncheck]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The tagged commit must be on main.
+          status=$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...main" --jq .status)
+          if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
+            echo "::error::Commit $GITHUB_SHA is not on main (compare status: $status)"
+            exit 1
+          fi
+          # The tag must still point to the checked commit.
+          tagged=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
+          if [[ "$tagged" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $TAG now points to $tagged, not to the checked commit $GITHUB_SHA"
+            exit 1
+          fi
+          gh release create "$TAG" --verify-tag --draft --generate-notes --title "$TAG"
