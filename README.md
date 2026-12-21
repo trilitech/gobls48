@@ -19,8 +19,9 @@ The root package `github.com/trilitech/gobls48` holds the whole API.
 
 ## Status
 
-Not released. No standard defines a ciphersuite for BLS48-581 yet; the one
-below may still change, and any change is a breaking change here.
+Version 1.0.0. No standard defines a ciphersuite for BLS48-581 yet, so the
+one below is defined by this module and by Octez, and it is frozen for the
+v1 line: any change to it is a breaking change and needs a new major version.
 
 ## Ciphersuite
 
