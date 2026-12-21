@@ -2,8 +2,7 @@
 
 ## Supported Versions
 
-gobls48 has no release yet. Security fixes will cover the latest release
-line once there is one.
+Security fixes cover the latest release line (currently v1).
 
 ## Reporting a Vulnerability
 
